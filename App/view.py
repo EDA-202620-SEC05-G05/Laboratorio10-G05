@@ -25,6 +25,7 @@
  """
 
 
+import os
 import sys
 import threading
 
@@ -44,8 +45,8 @@ operación seleccionada.
 # ___________________________________________________
 
 
-servicefile = 'bus_routes_14000.csv'
-stopsfile = 'bus_stops.csv'
+ROUTE_SIZES = [50, 150, 300, 1000, 2000, 3000, 7000, 10000, 14000]
+STOPS_FILENAME = 'bus_stops.csv'
 initialStation = None
 
 # ___________________________________________________
@@ -67,14 +68,72 @@ def print_menu():
     print("*******************************************")
 
 
+def find_in_data(filename):
+    """
+    Busca el archivo ``filename`` dentro de la carpeta Data (incluyendo sus
+    subcarpetas). Retorna su ruta relativa a Data, o None si no existe.
+    """
+    for folder, _, files in os.walk(logic.data_dir):
+        if filename in files:
+            full_path = os.path.join(folder, filename)
+            relative = os.path.relpath(full_path, logic.data_dir)
+            return relative.replace(os.sep, '/')
+    return None
+
+
+def choose_services_file():
+    """
+    Muestra un menú para escoger el archivo de rutas a cargar.
+    Retorna (servicefile, stopsfile) con rutas relativas a la carpeta Data,
+    o None si el usuario cancela.
+    """
+    while True:
+        print("\nSeleccione el archivo de rutas que desea cargar:")
+        for i, size in enumerate(ROUTE_SIZES, start=1):
+            print(f"{i}. bus_routes_{size}.csv")
+        print("0. Cancelar")
+        selection = input("Opción: ").strip()
+
+        if selection == "0":
+            return None
+        if not selection.isdigit() or not (1 <= int(selection) <= len(ROUTE_SIZES)):
+            print("Opción inválida, intente de nuevo.")
+            continue
+
+        size = ROUTE_SIZES[int(selection) - 1]
+        wanted = [f"bus_routes_{size}.csv", STOPS_FILENAME]
+        found = [find_in_data(name) for name in wanted]
+
+        if None in found:
+            print("\nNo se encontró en la carpeta Data:")
+            for name, path in zip(wanted, found):
+                if path is None:
+                    print(f"  - {name}")
+            print(f"Carpeta donde se buscó: {os.path.abspath(logic.data_dir)}")
+            continue
+
+        return found[0], found[1]
+
+
 def option_one(cont):
+    """
+    Pide el archivo de rutas y carga la información.
+    Retorna True si se cargó, False si el usuario canceló.
+    """
+    selection = choose_services_file()
+    if selection is None:
+        return False
+    servicefile, stopsfile = selection
+
     print("\nCargando información de transporte de singapur ....")
+    print(f"Archivo: {servicefile}")
     logic.load_services(cont, servicefile, stopsfile)
     numedges = logic.total_connections(cont)
     numvertex = logic.total_stops(cont)
     print('Numero de vertices: ' + str(numvertex))
     print('Numero de arcos: ' + str(numedges))
     print('El limite de recursion actual: ' + str(sys.getrecursionlimit()))
+    return True
 
 def option_two(analyzer):
     print("\n------ OPCIÓN 2 ------")
@@ -156,27 +215,38 @@ Menu principal
 
 def main():
     working = True
+    cont = None  # analizador con la información cargada (opción 1)
     while working:
         print_menu()
-        inputs = input('Seleccione una opción para continuar\n>')
+        inputs = input('Seleccione una opción para continuar\n>').strip()
+        if inputs == "" or not inputs[0].isdigit():
+            print("Opción inválida.")
+            continue
+        option = int(inputs[0])
 
-        if int(inputs[0]) == 1:
+        if option == 1:
             print("\nInicializando....")
-            cont = logic.new_analyzer()
-            option_one(cont)
-        elif int(inputs[0]) == 2:
-            option_two(cont)
-        elif int(inputs[0]) == 3:
-            option_three(cont)
-        elif int(inputs[0]) == 4:
-            option_four(cont)
-        elif int(inputs[0]) == 5:
-            option_five(cont)
-        elif int(inputs[0]) == 6:
-            option_six(cont)
-        else:
+            new_cont = logic.new_analyzer()
+            if option_one(new_cont):
+                cont = new_cont
+        elif option == 0:
             working = False
             print("Saliendo...")
+        elif 2 <= option <= 6:
+            if cont is None:
+                print("\nPrimero debe cargar la información (opción 1).")
+            elif option == 2:
+                option_two(cont)
+            elif option == 3:
+                option_three(cont)
+            elif option == 4:
+                option_four(cont)
+            elif option == 5:
+                option_five(cont)
+            else:
+                option_six(cont)
+        else:
+            print("Opción inválida.")
     sys.exit(0)
 
 
